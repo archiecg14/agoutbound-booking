@@ -107,6 +107,27 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Embedded on a phone, a week of 64px days no longer fits (below 528px), so the rail hid
+   Friday and Saturday off the edge and, once it snapped, cut the first day off too. Show
+   the whole week as one row of seven instead. */
+@media (max-width: 527px) {
+  .shell--embed .days {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 6px;
+    overflow: visible;
+    scroll-snap-type: none;
+    margin-inline: 0;
+    padding-inline: 0;
+  }
+
+  .shell--embed .day {
+    min-width: 0;
+    padding-left: 0;
+    padding-right: 0;
+  }
+}
+
 /* ── Times ─────────────────────────────────────────────────────────────────── */
 
 .times {
