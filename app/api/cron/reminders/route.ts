@@ -100,7 +100,15 @@ export async function POST(request: Request) {
     const result = await sendEmail({
       to: b!.attendee_email,
       subject,
-      text: [subject, joinLine(client?.meeting_url as string | null), "If you need to move or cancel it, use the link in your calendar invitation."]
+      text: [
+        subject,
+        joinLine(client?.meeting_url as string | null),
+        "If you need to move or cancel it, use the link in your calendar invitation.",
+        // The video goes in the two reminders before the call, not in the follow-up after it.
+        r.kind === "day_before" || r.kind === "hour_before"
+          ? "Before the call, please watch this video on how it works: https://agoutbound.co.uk/watch"
+          : null,
+      ]
         .filter(Boolean)
         .join("\n\n"),
     });
