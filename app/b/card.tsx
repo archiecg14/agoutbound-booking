@@ -41,11 +41,19 @@ export function Icon({ name }: { name: IconName }) {
   );
 }
 
-/** No logo is held for any business, so each gets the first letter of its name. */
+/** Businesses whose mark we hold, in public/. Anyone else gets the first letter of their name. */
+const LOGOS: Record<string, string> = { "AG Outbound": "/ag-mark-gold.png" };
+
 function Brand({ client }: { client: HeaderView["client"] }) {
+  const logo = LOGOS[client.name.trim()];
   return (
     <div className="brand">
-      <span className="brand__letter" aria-hidden="true">{client.name.trim().charAt(0).toUpperCase()}</span>
+      {logo ? (
+        // eslint-disable-next-line @next/next/no-img-element -- a 2 KB mark; next/image adds nothing here
+        <img className="brand__logo" src={logo} alt="" width={24} height={32} />
+      ) : (
+        <span className="brand__letter" aria-hidden="true">{client.name.trim().charAt(0).toUpperCase()}</span>
+      )}
       <span className="brand__name">{client.name}</span>
     </div>
   );

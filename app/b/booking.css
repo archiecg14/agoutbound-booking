@@ -165,6 +165,13 @@
   letter-spacing: -0.02em;
 }
 
+.brand__logo {
+  display: block;
+  width: 24px;
+  height: 32px;
+  object-fit: contain;
+}
+
 .brand__letter {
   display: grid;
   place-items: center;
