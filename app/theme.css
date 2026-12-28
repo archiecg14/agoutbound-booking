@@ -29,6 +29,8 @@
   --white: #ffffff;
   --mute: rgba(255, 255, 255, 0.64);
   --mute-2: rgba(255, 255, 255, 0.52);
+  /* Text that sits on a blue fill (selected day, main button). */
+  --on-blue: #ffffff;
 
   /* ── Accent. --blue for fills, --blue-lite for text and focus rings on dark, where the
        base blue does not carry enough contrast against --ink to be read comfortably. ── */
@@ -36,6 +38,11 @@
   --blue-hi: #5b7cff;
   --blue-lite: #7693ff;
   --blue-glow: rgba(47, 91, 255, 0.42);
+
+  /* ── Orange, the site's second accent. Small labels and markers only (the weekday names,
+       the dot under today, the label over a booked time) — never a fill, a button, the
+       chosen day, a link or a focus ring. Blue stays the colour of anything pressed. ── */
+  --orange: #ff7a3d;
 
   /* ── State. Used sparingly: a booking flow should not look like a dashboard. ── */
   --warn: #ffb020;

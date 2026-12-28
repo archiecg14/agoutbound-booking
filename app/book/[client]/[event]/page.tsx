@@ -8,7 +8,7 @@ import {
   availabilityFor,
   loadPublicContext,
 } from "@/lib/booking-context";
-import { DeadLink, Identity } from "../../../b/[token]/ui";
+import { MessageCard, Stage, type HeaderView } from "../../../b/card";
 import { PublicBookingFlow } from "./ui";
 
 /**
@@ -35,9 +35,9 @@ export async function generateMetadata(props: PageProps<"/book/[client]/[event]"
 
 export default async function Page(props: PageProps<"/book/[client]/[event]">) {
   const { client, event } = await props.params;
-  // Inside a modal on the client's own site the surrounding page already says whose
-  // calendar this is, so the identity block and the footer are repetition taking up the
-  // vertical space the times need - which on a phone is most of the screen.
+  // Inside a frame on the client's own site the surrounding page already says whose
+  // calendar this is, so the footer goes and the card is cut down to what the times need -
+  // which on a phone is most of the screen. See .stage--embed in booking.css.
   const embedded = (await props.searchParams).embed === "1";
   const now = new Date().toISOString();
   const db = serviceClient();
@@ -62,28 +62,33 @@ export default async function Page(props: PageProps<"/book/[client]/[event]">) {
     calendarDown = true;
   }
 
-  return (
-    <main className={embedded ? "shell shell--embed" : "shell"}>
-      {embedded ? null : <Identity client={loaded.context.client} event={loaded.context.eventType} />}
-      {!embedded && loaded.context.eventType.description ? (
-        <p className="tz" style={{ marginTop: 0 }}>{loaded.context.eventType.description}</p>
-      ) : null}
+  // Only what the page shows. The flow below is a browser component, so whatever it is
+  // handed is printed into the page source; the client's meeting link must never be in it.
+  const header: HeaderView = {
+    client: { name: loaded.context.client.name },
+    event: {
+      name: loaded.context.eventType.name,
+      durationMin: loaded.context.eventType.durationMin,
+      description: loaded.context.eventType.description,
+    },
+  };
 
+  return (
+    <Stage embedded={embedded}>
       {calendarDown ? (
-        <DeadLink
-          title="Calendar temporarily unavailable"
-          body="We can't read availability right now. Please try again shortly."
-        />
+        <MessageCard icon="alert" title="Calendar temporarily unavailable" header={embedded ? undefined : header}>
+          We can&rsquo;t read availability right now. Please try again shortly.
+        </MessageCard>
       ) : (
         <PublicBookingFlow
           clientSlug={client}
           eventSlug={event}
+          header={header}
           slots={slots}
+          now={now}
           fallbackUrl={loaded.context.client.fallbackUrl}
         />
       )}
-
-      {embedded ? null : <footer className="chrome">Scheduling by AG Outbound</footer>}
-    </main>
+    </Stage>
   );
 }

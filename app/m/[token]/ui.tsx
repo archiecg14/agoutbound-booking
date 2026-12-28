@@ -1,38 +1,41 @@
 "use client";
 
 import { useState } from "react";
-import type { Slot } from "../../b/[token]/ui";
-
-function fmt(iso: string, tz: string, opts: Intl.DateTimeFormatOptions) {
-  return new Intl.DateTimeFormat("en-GB", { timeZone: tz, ...opts }).format(new Date(iso));
-}
+import { Icon, MessageCard, WideCard, type HeaderView } from "../../b/card";
+import { Announcer, BackLink, Notice, Picker, type Slot } from "../../b/picker";
 
 export function ManageFlow({
   token,
-  clientName,
+  header,
   start,
   end,
   tz,
   slots,
+  now,
 }: {
   token: string;
-  clientName: string;
+  header: HeaderView;
   start: string;
   end: string;
   tz: string;
   slots: Slot[];
+  now: string;
 }) {
   const [phase, setPhase] = useState<"view" | "pick" | "cancelled" | "moved">("view");
   const [current, setCurrent] = useState({ start, end });
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState("");
+  const [day, setDay] = useState<string | null>(null);
+  // False until the first step has been left, so opening the page does not grab the focus.
+  const [arrived, setArrived] = useState(false);
 
-  const when = (s: string, e: string) =>
-    `${fmt(s, tz, { weekday: "long", day: "numeric", month: "long" })}, ${fmt(s, tz, {
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    })}–${fmt(e, tz, { hour: "2-digit", minute: "2-digit", hour12: false })}`;
+  const when = { ...current, zone: tz };
+
+  function go(to: typeof phase) {
+    setArrived(true);
+    setPhase(to);
+  }
 
   async function act(path: string, payload: object) {
     setBusy(true);
@@ -57,92 +60,102 @@ export function ManageFlow({
     }
   }
 
+  let content: React.ReactNode;
+
   if (phase === "cancelled") {
-    return (
-      <div className="state">
-        <div className="state__title">Booking cancelled</div>
-        <p className="state__body">
-          The call has been removed from the calendar. Reply to the original email if you
-          want to arrange another time.
-        </p>
-      </div>
+    content = (
+      <MessageCard icon="check" title="Booking cancelled" arrived>
+        The call has been removed from the calendar. Reply to the original email if you want to arrange another time.
+      </MessageCard>
     );
-  }
-
-  if (phase === "moved") {
-    return (
-      <div className="state state--good">
-        <div className="state__title">Booking moved</div>
-        <p className="state__body">
-          Now {when(current.start, current.end)} ({tz.replace(/_/g, " ")}). The calendar
-          invitation has been updated.
-        </p>
-      </div>
+  } else if (phase === "moved") {
+    content = (
+      <MessageCard icon="check" good title="Booking moved" arrived header={header} when={when}>
+        The calendar invitation has been updated.
+      </MessageCard>
     );
-  }
-
-  if (phase === "pick") {
-    return (
-      <div>
-        {notice ? <div className="notice">{notice}</div> : null}
-        <p className="tz">Pick a new time. Times shown in {tz.replace(/_/g, " ")}.</p>
-        <div className="times" role="group" aria-label="Choose a new time">
-          {slots.map((s) => (
+  } else if (phase === "pick") {
+    const back = (
+      <BackLink onClick={() => go("view")} disabled={busy}>Keep my existing time</BackLink>
+    );
+    const zoneLine = (
+      <p className="zone">
+        <Icon name="globe" />
+        <span>Times shown in {tz.replace(/_/g, " ")}.</span>
+      </p>
+    );
+    content = (
+      <WideCard header={header} when={when} whenLabel="Booked for">
+        <Notice>{notice}</Notice>
+        {slots.length > 0 ? (
+          <Picker
+            before={back}
+            title="Pick a new time"
+            arrived
+            slots={slots}
+            zone={tz}
+            now={now}
+            day={day}
+            onDay={(key, said) => {
+              setDay(key);
+              setAnnouncement(said);
+            }}
+            busy={busy}
+            onPick={async (slot) => {
+              const body = await act("/api/manage/reschedule", { start: slot.start });
+              if (body?.start && body?.end) {
+                setCurrent({ start: body.start, end: body.end });
+                go("moved");
+              }
+            }}
+            after={zoneLine}
+          />
+        ) : (
+          <>
+            {back}
+            <p className="other">No other times are free at the moment.</p>
+          </>
+        )}
+      </WideCard>
+    );
+  } else {
+    content = (
+      <MessageCard
+        icon="calendar"
+        title="Your booking"
+        arrived={arrived}
+        header={header}
+        when={when}
+        actions={
+          <>
+            <Notice>{notice}</Notice>
+            <button className="btn" type="button" onClick={() => go("pick")} disabled={busy}>
+              Reschedule
+            </button>
             <button
-              key={s.start}
-              className="time"
+              className="btn btn--quiet"
+              type="button"
               disabled={busy}
               onClick={async () => {
-                const body = await act("/api/manage/reschedule", { start: s.start });
-                if (body?.start && body?.end) {
-                  setCurrent({ start: body.start, end: body.end });
-                  setPhase("moved");
-                }
+                // No confirm dialog: the action is reversible by booking again, and an extra
+                // modal on a phone is friction at the exact moment someone is trying to be
+                // considerate enough to tell you they cannot make it.
+                const body = await act("/api/manage/cancel", {});
+                if (body) go("cancelled");
               }}
             >
-              <time dateTime={s.start}>
-                {fmt(s.start, tz, { weekday: "short", day: "numeric" })}{" "}
-                {fmt(s.start, tz, { hour: "2-digit", minute: "2-digit", hour12: false })}
-              </time>
+              {busy ? "Working…" : "Cancel this booking"}
             </button>
-          ))}
-        </div>
-        {slots.length === 0 ? (
-          <p className="tz">No other times are free at the moment.</p>
-        ) : null}
-        <button className="btn btn--quiet" onClick={() => setPhase("view")} disabled={busy}>
-          Keep my existing time
-        </button>
-      </div>
+          </>
+        }
+      />
     );
   }
 
   return (
-    <div>
-      {notice ? <div className="notice">{notice}</div> : null}
-      <div className="chosen">
-        <div className="chosen__when">{when(current.start, current.end)}</div>
-        <div className="chosen__who">
-          with {clientName} · {tz.replace(/_/g, " ")}
-        </div>
-      </div>
-
-      <button className="btn" onClick={() => setPhase("pick")} disabled={busy}>
-        Reschedule
-      </button>
-      <button
-        className="btn btn--quiet"
-        disabled={busy}
-        onClick={async () => {
-          // No confirm dialog: the action is reversible by booking again, and an extra
-          // modal on a phone is friction at the exact moment someone is trying to be
-          // considerate enough to tell you they cannot make it.
-          const body = await act("/api/manage/cancel", {});
-          if (body) setPhase("cancelled");
-        }}
-      >
-        {busy ? "Working…" : "Cancel this booking"}
-      </button>
-    </div>
+    <>
+      <Announcer>{announcement}</Announcer>
+      {content}
+    </>
   );
 }

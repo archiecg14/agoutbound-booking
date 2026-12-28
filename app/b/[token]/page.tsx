@@ -6,7 +6,8 @@ import {
   availabilityFor,
   loadBookingContext,
 } from "@/lib/booking-context";
-import { BookingFlow, DeadLink, Identity } from "./ui";
+import { MessageCard, Stage, type HeaderView } from "../card";
+import { BookingFlow } from "./ui";
 
 /**
  * The booking page. Server-rendered so the first paint already carries real times — a
@@ -16,15 +17,6 @@ import { BookingFlow, DeadLink, Identity } from "./ui";
  * Every failure resolves to a calm terminal state. There is no path here that shows a
  * prospect a stack trace or an empty page.
  */
-
-function Shell({ children }: { children: React.ReactNode }) {
-  return (
-    <main className="shell">
-      {children}
-      <footer className="chrome">Scheduling by AG Outbound</footer>
-    </main>
-  );
-}
 
 export default async function Page(props: PageProps<"/b/[token]">) {
   const { token } = await props.params;
@@ -36,12 +28,11 @@ export default async function Page(props: PageProps<"/b/[token]">) {
   } catch (err) {
     console.error("[b] context load failed", err);
     return (
-      <Shell>
-        <DeadLink
-          title="Something went wrong"
-          body="We couldn't load this booking page. Please try again in a moment."
-        />
-      </Shell>
+      <Stage>
+        <MessageCard icon="alert" title="Something went wrong">
+          We couldn&rsquo;t load this booking page. Please try again in a moment.
+        </MessageCard>
+      </Stage>
     );
   }
 
@@ -49,26 +40,34 @@ export default async function Page(props: PageProps<"/b/[token]">) {
   // to know which, and telling them would let anyone probe for valid links.
   if (!loaded.ok) {
     return (
-      <Shell>
-        <DeadLink
-          title="This link is no longer valid"
-          body="It may have expired or already been used. Reply to the email and we'll send a fresh one."
-        />
-      </Shell>
+      <Stage>
+        <MessageCard icon="alert" title="This link is no longer valid">
+          It may have expired or already been used. Reply to the email and we&rsquo;ll send a fresh one.
+        </MessageCard>
+      </Stage>
     );
   }
 
   const { context } = loaded;
 
+  // Only what the page shows. The flow below is a browser component, so whatever it is
+  // handed is printed into the page source; the client's meeting link must never be in it.
+  const header: HeaderView = {
+    client: { name: context.client.name },
+    event: {
+      name: context.eventType.name,
+      durationMin: context.eventType.durationMin,
+      description: context.eventType.description,
+    },
+  };
+
   if (context.token.usedAt !== null || Date.parse(context.token.expiresAt) <= Date.parse(now)) {
     return (
-      <Shell>
-        <Identity client={context.client} event={context.eventType} />
-        <DeadLink
-          title="This link has already been used"
-          body="If you need to change the booking, reply to the email and we'll sort it out."
-        />
-      </Shell>
+      <Stage>
+        <MessageCard icon="alert" title="This link has already been used" header={header}>
+          If you need to change the booking, reply to the email and we&rsquo;ll sort it out.
+        </MessageCard>
+      </Stage>
     );
   }
 
@@ -80,39 +79,30 @@ export default async function Page(props: PageProps<"/b/[token]">) {
   } catch (err) {
     if (err instanceof CalendarUnavailable) {
       return (
-        <Shell>
-          <Identity client={context.client} event={context.eventType} />
-          <DeadLink
-            title="Calendar temporarily unavailable"
-            body="We can't read availability right now. Please try again shortly."
-          />
-        </Shell>
+        <Stage>
+          <MessageCard icon="alert" title="Calendar temporarily unavailable" header={header}>
+            We can&rsquo;t read availability right now. Please try again shortly.
+          </MessageCard>
+        </Stage>
       );
     }
     throw err;
   }
 
   return (
-    <Shell>
-      <Identity client={context.client} event={context.eventType} />
+    <Stage>
       <BookingFlow
         token={token}
-        data={{
-          client: { name: context.client.name },
-          event: {
-            name: context.eventType.name,
-            description: context.eventType.description,
-            durationMin: context.eventType.durationMin,
-          },
-          lead: {
-            first: context.token.leadFirst,
-            last: context.token.leadLast,
-            company: context.token.leadCompany,
-            email: context.token.leadEmail,
-          },
-          slots,
+        header={header}
+        lead={{
+          first: context.token.leadFirst,
+          last: context.token.leadLast,
+          company: context.token.leadCompany,
+          email: context.token.leadEmail,
         }}
+        slots={slots}
+        now={now}
       />
-    </Shell>
+    </Stage>
   );
 }

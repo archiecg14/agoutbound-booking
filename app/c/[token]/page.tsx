@@ -1,4 +1,5 @@
 import "../../b/booking.css";
+import { Icon, MessageCard, Stage, type HeaderView } from "../../b/card";
 import { serviceClient } from "@/lib/supabase";
 import { decryptSecret, isEncrypted } from "@/lib/crypto";
 import { finaliseBooking } from "@/lib/booking-finalise";
@@ -25,29 +26,13 @@ import {
 
 export const dynamic = "force-dynamic";
 
-function Shell({ children }: { children: React.ReactNode }) {
-  return (
-    <main className="shell">
-      {children}
-      <footer className="chrome">Scheduling by AG Outbound</footer>
-    </main>
-  );
-}
-
 function Refused({ reason }: { reason: ConfirmRefusal }) {
   const { title, body } = confirmRefusalMessage(reason);
   return (
-    <Shell>
-      <div className="state">
-        <div className="state__title">{title}</div>
-        <p className="state__body">{body}</p>
-      </div>
-    </Shell>
+    <Stage>
+      <MessageCard icon="alert" title={title}>{body}</MessageCard>
+    </Stage>
   );
-}
-
-function fmt(iso: string, tz: string, opts: Intl.DateTimeFormatOptions) {
-  return new Intl.DateTimeFormat("en-GB", { timeZone: tz, ...opts }).format(new Date(iso));
 }
 
 export default async function Page(props: PageProps<"/c/[token]">) {
@@ -88,7 +73,11 @@ export default async function Page(props: PageProps<"/c/[token]">) {
 
   // Read on every visit, not only the first: someone reopening this link the morning of the
   // call is exactly the person who needs to know where to join.
-  const { data: meetingRow } = await db.from("clients").select("meeting_url").eq("id", b.client_id).maybeSingle();
+  // The business and the call are read alongside it only to say what was booked.
+  const [{ data: meetingRow }, { data: eventRow }] = await Promise.all([
+    db.from("clients").select("name, meeting_url").eq("id", b.client_id).maybeSingle(),
+    db.from("event_types").select("name, duration_min").eq("id", b.event_type_id).maybeSingle(),
+  ]);
   const meetingUrl = (meetingRow?.meeting_url as string | null) ?? null;
 
   if (!allowed.already) {
@@ -142,25 +131,38 @@ export default async function Page(props: PageProps<"/c/[token]">) {
     }
   }
 
+  // This page is drawn on the server and never handed to a browser component, so the
+  // meeting link below is printed only for the person holding this private link.
+  const header: HeaderView = {
+    client: { name: (meetingRow?.name as string) ?? "" },
+    event: {
+      name: (eventRow?.name as string) ?? "Call",
+      durationMin: (eventRow?.duration_min as number) ?? 30,
+      description: null,
+    },
+  };
+
   return (
-    <Shell>
-      <div className="state state--good">
-        <div className="state__title">
-          {allowed.already ? "You’re already booked in" : "You’re booked in"}
-        </div>
-        <p className="state__body">
-          {fmt(b.start_utc as string, tz, { weekday: "long", day: "numeric", month: "long" })} at{" "}
-          {fmt(b.start_utc as string, tz, { hour: "2-digit", minute: "2-digit", hour12: false })}{" "}
-          ({tz.replace(/_/g, " ")}).
-          <br />
-          A calendar invitation is on its way to {b.attendee_email as string}.
-        </p>
-        {meetingUrl ? (
-          <p className="state__body">
-            Join the call: <a href={meetingUrl} target="_blank" rel="noopener noreferrer">{meetingUrl}</a>
-          </p>
-        ) : null}
-      </div>
-    </Shell>
+    <Stage>
+      <MessageCard
+        icon="check"
+        good
+        title={allowed.already ? "You’re already booked in" : "You’re booked in"}
+        header={header}
+        when={{ start: b.start_utc as string, end: b.end_utc as string, zone: tz }}
+        extra={
+          meetingUrl ? (
+            <li>
+              <Icon name="video" />
+              <span>
+                Join the call: <a href={meetingUrl} target="_blank" rel="noopener noreferrer">{meetingUrl}</a>
+              </span>
+            </li>
+          ) : null
+        }
+      >
+        A calendar invitation is on its way to {b.attendee_email as string}.
+      </MessageCard>
+    </Stage>
   );
 }

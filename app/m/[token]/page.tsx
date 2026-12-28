@@ -7,7 +7,7 @@ import {
   loadBookingById,
 } from "@/lib/booking-context";
 import { canManage, readManageToken } from "@/lib/manage";
-import { DeadLink } from "../../b/[token]/ui";
+import { MessageCard, Stage, type HeaderView } from "../../b/card";
 import { ManageFlow } from "./ui";
 
 /**
@@ -16,15 +16,6 @@ import { ManageFlow } from "./ui";
  * whole point is to make moving a call easier than silently not turning up.
  */
 
-function Shell({ children }: { children: React.ReactNode }) {
-  return (
-    <main className="shell">
-      {children}
-      <footer className="chrome">Scheduling by AG Outbound</footer>
-    </main>
-  );
-}
-
 export default async function Page(props: PageProps<"/m/[token]">) {
   const { token } = await props.params;
   const claims = readManageToken(token);
@@ -32,12 +23,11 @@ export default async function Page(props: PageProps<"/m/[token]">) {
 
   if (!claims) {
     return (
-      <Shell>
-        <DeadLink
-          title="This link is not valid"
-          body="It may have expired. Reply to the original email and we'll sort it out."
-        />
-      </Shell>
+      <Stage>
+        <MessageCard icon="alert" title="This link is not valid">
+          It may have expired. Reply to the original email and we&rsquo;ll sort it out.
+        </MessageCard>
+      </Stage>
     );
   }
 
@@ -51,9 +41,9 @@ export default async function Page(props: PageProps<"/m/[token]">) {
         ? "This booking has already been cancelled."
         : "This booking can no longer be changed. Reply to the original email if you need to.";
     return (
-      <Shell>
-        <DeadLink title="Nothing to change" body={body} />
-      </Shell>
+      <Stage>
+        <MessageCard icon="calendar" title="Nothing to change">{body}</MessageCard>
+      </Stage>
     );
   }
 
@@ -76,23 +66,24 @@ export default async function Page(props: PageProps<"/m/[token]">) {
     console.error("[m] calendar unavailable, rendering cancel-only", booking.id);
   }
 
+  // Only what the page shows. The flow below is a browser component, so whatever it is
+  // handed is printed into the page source; the client's meeting link must never be in it.
+  const header: HeaderView = {
+    client: { name: booking.clientName },
+    event: { name: booking.eventName, durationMin: booking.eventType.durationMin, description: null },
+  };
+
   return (
-    <Shell>
-      <header className="identity">
-        <div className="identity__client">{booking.clientName}</div>
-        <div className="identity__event">
-          {booking.eventName} · {booking.eventType.durationMin} minutes
-        </div>
-        <hr className="identity__rule" />
-      </header>
+    <Stage>
       <ManageFlow
         token={token}
-        clientName={booking.clientName}
+        header={header}
         start={booking.startUtc}
         end={booking.endUtc}
         tz={booking.attendeeTz || "UTC"}
         slots={slots.slice(0, 24)}
+        now={now}
       />
-    </Shell>
+    </Stage>
   );
 }
